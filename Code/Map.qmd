@@ -1,0 +1,114 @@
+---
+title: "Map"
+format: html
+editor: visual
+author: Yue Zhang
+date: "`r Sys.Date()`"
+self-contained: true
+editor_options: 
+  chunk_output_type: console
+---
+
+*Set working directory and load packages*
+
+```{r load packages, include = FALSE}
+setwd("/Users/yuezhang/Documents/Biostat/GardenProject")
+getwd()
+library(data.table)
+library(dplyr)
+library(terra)
+library(sf)
+library(stringr)
+library(tidyverse)
+library(purrr)
+library(ggplot2)
+library(ggspatial)
+library(RColorBrewer)
+library(viridis)
+library(scales)
+library(daymetr)
+library(ncdf4)
+library(cmocean)
+library(magick)
+library(spdep)
+library(tmap)
+library(ragg)
+library(mgcv)
+library(spgwr)
+library(GWmodel)
+library(leaflet)
+library(car)
+library(ggcorrplot)
+library(gratia)
+library(factoextra)
+library(scales)
+library(hexbin)
+library(gt)
+library(gtsummary)
+library(forcats)
+library(gt)
+
+```
+
+*Load data*
+
+```{r load data, message = FALSE, warning = FALSE}
+locations = fread("~/Documents/Biostat/GardenProject/Data/Cultivating Science_Alameda County Place Addresses_VG 231117.csv")
+data = fread("~/Documents/Biostat/GardenProject/Data/CS data for JingJing(data).csv")
+
+```
+
+*Delete closed gardens*
+
+```{r eda location, message = FALSE, warning = FALSE}
+locations = locations %>% filter(!grepl("closed", `Recognized by google as a name`, ignore.case = TRUE))
+
+```
+
+*Calculate garden numbers per zipcode*
+
+```{r garden per zipcode, message = FALSE, warning = FALSE}
+locations = locations %>% mutate(
+  Zipcode = str_trim(Zipcode),
+  Zipcode = str_replace(Zipcode, "^CA\\s*", ""),
+  Zipcode = ifelse(str_detect(Zipcode, "^\\d{5}$"), Zipcode, NA)
+) %>% 
+  filter(!Zipcode %in% c("SKIP", "Elysa will do these"), !is.na(Zipcode))
+
+table(locations$Zipcode)
+```
+
+*Zipcode column*
+
+```{r eda data, message = FALSE, warning = FALSE}
+length(unique(data$Q36_01))
+table(data$Q36_01)
+data %>%
+  count(Q36_01) %>%
+  arrange(desc(n))
+
+data$Q36_01 = iconv(data$Q36_01, from = "", to = "UTF-8", sub = "")
+data$Q36_01 = gsub("\u00A0", "", data$Q36_01) 
+data$Q36_01 = trimws(data$Q36_01)  
+data = subset(data, Q36_01 != "" & Q36_01 != "-999")
+data %>%
+  count(Q36_01) %>%
+  arrange(desc(n))
+```
+
+*Create a table that merge by zipcode*
+```{r table, message = FALSE, warning = FALSE}
+garden_per_zip = locations %>% count(Zipcode, name = "Gardens")
+participants_per_zip = data %>% count(Q36_01, name = "Participants") %>% rename(Zipcode = Q36_01)
+garden_participants = merge(garden_per_zip, participants_per_zip, by = "Zipcode") %>% arrange(desc(Gardens), desc(Participants))
+
+garden_participants %>%
+  arrange(desc(Gardens), desc(Participants)) %>%
+  gt() %>%
+  fmt_number(columns = c(Gardens, Participants), decimals = 0) %>%
+  tab_options(table.font.size = px(14)) %>%
+  tab_header(title = "Gardens & Participants by Zipcode")
+
+readr::write_csv(garden_participants, "zip_gardens_participants.csv")
+```
+
